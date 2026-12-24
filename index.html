@@ -17,17 +17,17 @@ i{display:block;width:40px;height:40px;margin:26px auto 0;border-radius:50%;bord
 <body>
 <main><h1>Wealth <span>Wars</span></h1><p id="say" role="status">…</p><p id="code"></p><i id="spin"></i><a id="go" href="#">…</a><noscript><p>Please turn on JavaScript to play.</p></noscript></main>
 <script>
-// The game runs on the host's computer behind an address that changes. now.json always holds the current one.
+// now.json always holds the game's current address.
 (function () {
   var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0, $ = function (i) { return document.getElementById(i); };
   if (tr) document.documentElement.lang = 'tr';
-  var SAY = tr ? { find: 'Oyun aranıyor…', go: 'Oyun bulundu. Açılıyor…', off: 'Oyun şu anda çalışmıyor. Oda sahibi oyunu açınca bu sayfa seni kendiliğinden içeri alacak.', open: 'Oyunu aç', room: 'Oda: ' } : { find: 'Finding the game…', go: 'Game found. Opening…', off: 'The game is not running right now. This page takes you in by itself as soon as the host starts it.', open: 'Open the game', room: 'Room: ' };
+  var SAY = tr ? { find: 'Oyun aranıyor…', go: 'Oyun bulundu. Açılıyor…', off: 'Oyuna şu anda ulaşılamıyor. Bu sayfa denemeye devam ediyor ve seni kendiliğinden içeri alacak.', open: 'Oyunu aç', room: 'Oda: ' } : { find: 'Finding the game…', go: 'Game found. Opening…', off: 'The game cannot be reached right now. This page keeps trying and takes you in by itself.', open: 'Open the game', room: 'Room: ' };
   var room = (/[?&]room=([a-z]{4})(?:&|$)/i.exec(location.search) || [])[1], tries = 0, done = false, timer; room = room ? room.toUpperCase() : '';
   if (room) $('code').textContent = SAY.room + room; $('say').textContent = SAY.find;
   function get(url, ms, how) { return new Promise(function (ok) { var t = setTimeout(function () { ok(null); }, ms); fetch(url, how || { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (x) { clearTimeout(t); ok(x); }, function () { clearTimeout(t); ok(null); }); }); }
-  // Only ever forwards to a tunnel address, whatever the file says.
-  function read(x) { try { var u = JSON.parse(x).url; return /^https:\/\/[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$/.test(u) ? u : null; } catch (e) { return null; } }
-  var api = 'https://api.github.com/repos/Wynshade/play/contents/now.json?ref=main&t=';
+  // Only ever forwards to the game itself, whatever the file says: its fixed home online, or a tunnel to the host's computer.
+  function read(x) { try { var u = JSON.parse(x).url; return u === HOME || /^https:\/\/[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$/.test(u) ? u : null; } catch (e) { return null; } }
+  var HOME = 'https://wealth-wars.wynshade.workers.dev', api = 'https://api.github.com/repos/Wynshade/play/contents/now.json?ref=main&t=';
   // GitHub answers one household only 60 times an hour, so its api is asked at first and then rarely. now.json has no such limit but is about a minute behind.
   function look() {
     clearTimeout(timer);
