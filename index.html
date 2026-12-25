@@ -21,7 +21,7 @@ i{display:block;width:40px;height:40px;margin:26px auto 0;border-radius:50%;bord
 (function () {
   var tr = (navigator.language || '').toLowerCase().indexOf('tr') === 0, $ = function (i) { return document.getElementById(i); };
   if (tr) document.documentElement.lang = 'tr';
-  var SAY = tr ? { find: 'Oyun aranıyor…', go: 'Oyun bulundu. Açılıyor…', off: 'Oyuna şu anda ulaşılamıyor. Bu sayfa denemeye devam ediyor ve seni kendiliğinden içeri alacak.', open: 'Oyunu aç', room: 'Oda: ' } : { find: 'Finding the game…', go: 'Game found. Opening…', off: 'The game cannot be reached right now. This page keeps trying and takes you in by itself.', open: 'Open the game', room: 'Room: ' };
+  var SAY = tr ? { find: 'Oyun aranıyor…', go: 'Oyun bulundu. Açılıyor…', off: 'Bu telefon oyuna henüz ulaşamadı. Aşağıdaki düğmeye dokun. Açılmazsa Wi-Fi ile mobil veri arasında geçiş yap, VPN ya da reklam engelleyiciyi kapat.', net: 'İnternet bağlantısı yok. Bağlantı gelince oyun kendiliğinden açılır.', open: 'Oyunu aç', room: 'Oda: ' } : { find: 'Finding the game…', go: 'Game found. Opening…', off: 'This phone has not reached the game yet. Tap the button below. If it does not open, switch between Wi-Fi and mobile data, or turn off your VPN or ad blocker.', net: 'No internet connection. The game opens by itself when it is back.', open: 'Open the game', room: 'Room: ' };
   var room = (/[?&]room=([a-z]{4})(?:&|$)/i.exec(location.search) || [])[1], tries = 0, done = false, timer; room = room ? room.toUpperCase() : '';
   if (room) $('code').textContent = SAY.room + room; $('say').textContent = SAY.find;
   function get(url, ms, how) { return new Promise(function (ok) { var t = setTimeout(function () { ok(null); }, ms); fetch(url, how || { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : null; }).then(function (x) { clearTimeout(t); ok(x); }, function () { clearTimeout(t); ok(null); }); }); }
@@ -29,16 +29,21 @@ i{display:block;width:40px;height:40px;margin:26px auto 0;border-radius:50%;bord
   function read(x) { try { var u = JSON.parse(x).url; return u === HOME || /^https:\/\/[a-z0-9]+(-[a-z0-9]+)+\.trycloudflare\.com$/.test(u) ? u : null; } catch (e) { return null; } }
   var HOME = 'https://wealth-wars.wynshade.workers.dev', api = 'https://api.github.com/repos/Wynshade/play/contents/now.json?ref=main&t=';
   // GitHub answers one household only 60 times an hour, so its api is asked at first and then rarely. now.json has no such limit but is about a minute behind.
+  function door(u) { var to = u + '/' + (room ? '?room=' + room : ''); $('go').textContent = SAY.open; $('go').href = to; $('go').className = 'on'; return to; }
+  function enter(u) { if (done) return; done = true; clearTimeout(timer); var to = door(u); $('say').textContent = SAY.go; location.replace(to); }
   function look() {
     clearTimeout(timer);
     var own = get('now.json?t=' + Date.now(), 6000), fresh = tries < 3 || tries % 30 === 0 ? get(api + Date.now(), 6000, { cache: 'no-store', headers: { Accept: 'application/vnd.github.raw+json' } }) : Promise.resolve(null);
+    // The game's fixed home is asked at once, so nobody waits for GitHub. Another address counts only when the file names it.
+    var id = function (u) { return get(u + '/api/id', 12000).then(function (x) { return /^[0-9a-f]{24}$/.test(x || '') ? u : null; }); }, home = id(HOME);
+    home.then(function (u) { if (u) Promise.race([Promise.all([fresh, own]), new Promise(function (ok) { setTimeout(ok, 1500); })]).then(function (a) { if (!a || !a.map(read).some(function (x) { return x && x !== HOME; })) enter(u); }); });
     Promise.all([fresh, own]).then(function (a) {
       var seen = {}, list = a.map(read).filter(function (u) { return u && !seen[u] && (seen[u] = 1); });
-      return Promise.all(list.map(function (u) { return get(u + '/api/id', 7000).then(function (id) { return /^[0-9a-f]{24}$/.test(id || '') ? u : null; }); }));
+      if (!seen[HOME]) list.push(HOME); return Promise.all(list.map(function (u) { return u === HOME ? home : id(u); }));
     }).then(function (live) {
       if (done) return; var u = live.filter(Boolean)[0];
-      if (u) { done = true; var to = u + '/' + (room ? '?room=' + room : ''); $('say').textContent = SAY.go; $('go').textContent = SAY.open; $('go').href = to; $('go').className = 'on'; location.replace(to); return; }
-      tries++; if (tries > 1) $('say').textContent = SAY.off; timer = setTimeout(look, Math.min(20000, 4000 + tries * 2000));
+      if (u) return enter(u);
+      tries++; $('say').textContent = navigator.onLine === false ? SAY.net : SAY.off; door(HOME); timer = setTimeout(look, Math.min(20000, 4000 + tries * 2000));
     });
   }
   look();
